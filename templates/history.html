@@ -1,0 +1,401 @@
+{% extends "base.html" %}
+{% set active = "history" %}
+
+{% block title %} — {{ t('history.title') }}{% endblock %}
+{% block page_title %}{{ t('history.title') }}{% endblock %}
+
+{% block topbar_actions %}
+<button class="btn btn-ghost" onclick="openRemainsModal()"
+        style="font-size:13px;display:flex;align-items:center;gap:6px">
+  🔍 {{ t('history.rescan_btn') }}
+</button>
+{% endblock %}
+
+{% block content %}
+
+<div class="section">
+  <div class="section-header">
+    <h3>{{ items | length }} {{ t('history.count') }}</h3>
+  </div>
+  {% if items %}
+  <table>
+    <thead>
+      <tr>
+        <th>{{ t('history.col_title') }}</th>
+        <th>{{ t('history.col_type') }}</th>
+        <th>{{ t('history.col_services') }}</th>
+        <th>{{ t('history.col_freed') }}</th>
+        <th>{{ t('history.col_date') }}</th>
+        <th>{{ t('history.col_status') }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+      <tr onclick="openHistoryDetail({{ loop.index0 }})"
+          data-idx="{{ loop.index0 }}"
+          style="cursor:pointer" title="{{ t('history.row_tooltip') }}">
+        <td>
+          <span style="font-weight:500">{{ item.item_title }}</span>
+          {% if item.series_title %}<div style="font-size:11px;color:var(--text-muted)">{{ item.series_title }}</div>{% endif %}
+        </td>
+        <td>
+          {% if item.item_type == "Movie" %}
+            <span class="badge badge-movie">{{ t('common.movie') }}</span>
+          {% else %}
+            <span class="badge badge-episode">{{ t('common.episode') }}</span>
+          {% endif %}
+        </td>
+        <td>
+          {% for s in item.services_list %}
+            {% if "radarr" in s %}<span class="badge badge-radarr">Radarr</span> {% endif %}
+            {% if "sonarr" in s %}<span class="badge badge-sonarr">Sonarr</span> {% endif %}
+            {% if "transmission" in s %}<span class="badge badge-trans">Transmission</span> {% endif %}
+            {% if "jellyfin" in s %}<span class="badge badge-jelly">Jellyfin</span> {% endif %}
+          {% endfor %}
+        </td>
+        <td class="text-sm" style="color:var(--warning);font-weight:500">
+          {{ item.details_data.get('total_freed_human', '—') if item.details_data else '—' }}
+        </td>
+        <td class="text-sm text-muted">{{ item.deleted_at.strftime("%d/%m/%Y %H:%M") }}</td>
+        <td>
+          {% if item.error %}
+            <span style="color:var(--warning)" title="{{ item.error }}">⚠ {{ t('history.status_partial') }}</span>
+          {% else %}
+            <span style="color:var(--success)">✓ {{ t('history.status_ok') }}</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">{{ t('history.empty') }}</div>
+  {% endif %}
+</div>
+
+<!-- ── Données historique (JSON embarqué pour le modal détail) ── -->
+<script>
+const HISTORY_DATA = {{ items | map(attribute='details_data') | list | tojson }};
+const HISTORY_META = [
+  {% for item in items %}
+  {
+    title:      {{ item.item_title | tojson }},
+    type:       {{ item.item_type  | tojson }},
+    series:     {{ (item.series_title or '') | tojson }},
+    date:       {{ item.deleted_at.strftime('%d/%m/%Y %H:%M') | tojson }},
+    services:   {{ item.services_list | tojson }},
+    error:      {{ (item.error or '') | tojson }},
+    triggered:  {{ (item.triggered_by or '') | tojson }}
+  }{% if not loop.last %},{% endif %}
+  {% endfor %}
+];
+</script>
+
+<!-- ── Modal détail suppression ── -->
+<div id="history-detail-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.8);
+  z-index:1100;align-items:center;justify-content:center">
+  <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;
+              padding:24px;width:660px;max-width:96vw;max-height:88vh;overflow-y:auto">
+
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+      <h3 style="font-size:16px" id="hd-title">{{ t('history.detail_title') }}</h3>
+      <button onclick="document.getElementById('history-detail-modal').style.display='none'"
+              class="btn btn-ghost btn-sm">✕</button>
+    </div>
+
+    <!-- Stats -->
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:16px">
+      <div style="background:var(--surface);border-radius:8px;padding:12px;text-align:center">
+        <div style="font-size:18px;font-weight:700;color:var(--warning)" id="hd-source-size">—</div>
+        <div style="font-size:11px;color:var(--text-muted)">{{ t('history.stat_source') }}</div>
+      </div>
+      <div style="background:var(--surface);border-radius:8px;padding:12px;text-align:center">
+        <div style="font-size:18px;font-weight:700;color:var(--info)" id="hd-copies">—</div>
+        <div style="font-size:11px;color:var(--text-muted)">{{ t('history.stat_copies') }}</div>
+      </div>
+      <div style="background:var(--surface);border-radius:8px;padding:12px;text-align:center">
+        <div style="font-size:18px;font-weight:700;color:var(--success)" id="hd-total">—</div>
+        <div style="font-size:11px;color:var(--text-muted)">{{ t('history.stat_total') }}</div>
+      </div>
+    </div>
+
+    <!-- Liste services / torrents -->
+    <div style="background:var(--surface);border-radius:8px;padding:14px;
+                margin-bottom:16px;max-height:300px;overflow-y:auto">
+      <div style="font-size:10px;color:var(--text-muted);font-weight:600;
+                  text-transform:uppercase;letter-spacing:0.6px;margin-bottom:10px">
+        {{ t('history.what_deleted') }}
+      </div>
+      <ul id="hd-list" style="list-style:none;padding:0"></ul>
+    </div>
+
+    <!-- Chemin fichier source -->
+    <div id="hd-path-section" style="display:none;font-size:11px;color:var(--text-muted);
+         font-family:monospace;background:var(--surface);padding:10px 12px;border-radius:6px;
+         word-break:break-all;margin-bottom:12px">
+      <span style="opacity:0.6">{{ t('history.file_label') }} </span><span id="hd-path"></span>
+    </div>
+
+    <!-- Erreur éventuelle -->
+    <div id="hd-error" style="display:none;padding:10px 14px;border-radius:6px;
+         background:rgba(245,158,11,0.1);border:1px solid var(--warning);
+         color:var(--warning);font-size:12px;margin-bottom:12px"></div>
+
+    <div style="text-align:right">
+      <button class="btn btn-ghost"
+              onclick="document.getElementById('history-detail-modal').style.display='none'">
+        {{ t('common.close') }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Modal scanner les restes ── -->
+<div id="remains-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.8);
+  z-index:1100;align-items:center;justify-content:center">
+  <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;
+              padding:24px;width:700px;max-width:96vw;max-height:88vh;overflow-y:auto">
+
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+      <h3 style="font-size:16px">🔍 {{ t('history.scan_title') }}</h3>
+      <button onclick="document.getElementById('remains-modal').style.display='none'"
+              class="btn btn-ghost btn-sm">✕</button>
+    </div>
+
+    <!-- Scanning -->
+    <div id="rm-scanning" style="text-align:center;padding:40px 0">
+      <div style="font-size:36px;margin-bottom:14px">🔍</div>
+      <div style="color:var(--text-muted);font-size:13px">{{ t('history.scan_loading') }}</div>
+      <div style="color:var(--text-muted);font-size:11px;margin-top:6px">{{ t('history.scan_loading_sub') }}</div>
+    </div>
+
+    <!-- Résultats -->
+    <div id="rm-results" style="display:none">
+      <div id="rm-summary" style="padding:12px 16px;border-radius:8px;
+           background:var(--surface);margin-bottom:16px;font-size:13px"></div>
+
+      <div id="rm-list" style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px"></div>
+
+      <div style="display:flex;gap:10px;justify-content:flex-end">
+        <button class="btn btn-ghost"
+                onclick="document.getElementById('remains-modal').style.display='none'">
+          {{ t('common.close') }}
+        </button>
+        <button id="rm-purge-btn" class="btn btn-danger" onclick="purgeAll()" style="display:none">
+          🗑️ {{ t('history.purge_btn') }}
+        </button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Modal détail historique ────────────────────────────────────────────────────
+function openHistoryDetail(idx) {
+  const meta = HISTORY_META[idx] || {};
+  const det  = HISTORY_DATA[idx] || {};
+
+  const label = meta.series ? `${meta.series} — ${meta.title}` : meta.title;
+  document.getElementById('hd-title').textContent = (meta.type === 'Movie' ? '🎬 ' : '📺 ') + label;
+
+  document.getElementById('hd-source-size').textContent = det.file_size_human  || '—';
+  document.getElementById('hd-copies').textContent      = det.copies_deleted != null ? det.copies_deleted : '—';
+  document.getElementById('hd-total').textContent       = det.total_freed_human || '—';
+
+  const pathSec = document.getElementById('hd-path-section');
+  if (det.file_path) {
+    document.getElementById('hd-path').textContent = det.file_path;
+    pathSec.style.display = 'block';
+  } else {
+    pathSec.style.display = 'none';
+  }
+
+  const errEl = document.getElementById('hd-error');
+  if (meta.error) {
+    errEl.textContent = '⚠ ' + meta.error;
+    errEl.style.display = 'block';
+  } else {
+    errEl.style.display = 'none';
+  }
+
+  const list = document.getElementById('hd-list');
+  list.innerHTML = '';
+  const services = meta.services || [];
+  const torrents = det.torrents || [];
+
+  if (services.includes('radarr')) {
+    _addHistoryRow(list, 'Radarr', LANG.radarr_action || 'Suppression du film + liste d\'exclusion', 'var(--info)', '📡', null);
+  }
+  if (services.includes('sonarr')) {
+    _addHistoryRow(list, 'Sonarr', LANG.sonarr_action || 'Suppression épisode/série + liste d\'exclusion', 'var(--info)', '📡', null);
+  }
+  if (torrents.length > 0) {
+    torrents.forEach(t => {
+      const lbl    = t.tracker_name ? `Transmission — ${t.tracker_name}` : `Transmission — ${t.name}`;
+      const detail = t.name + ' · ' + (LANG.trans_action || 'Seeding arrêté + torrent supprimé');
+      _addHistoryRow(list, lbl, detail, 'var(--info)', '⬇', t.tracker_url || null);
+    });
+  } else if (services.includes('transmission')) {
+    _addHistoryRow(list, 'Transmission', LANG.trans_action || 'Seeding arrêté + torrent supprimé', 'var(--info)', '⬇', null);
+  }
+  if (services.includes('jellyfin')) {
+    _addHistoryRow(list, 'Jellyfin', LANG.jelly_action || 'Bibliothèque rafraîchie', 'var(--info)', '🎬', null);
+  }
+  if (det.copies_deleted > 0) {
+    _addHistoryRow(
+      list,
+      `${det.copies_deleted} ${LANG.history_remains_deleted || 'copie(s) supprimée(s)'}`,
+      `${det.copies_size_human} ${LANG.history_remains_freed || 'libérés'}`,
+      'var(--success)', '🗑️', null
+    );
+  }
+  if (list.children.length === 0) {
+    list.innerHTML = `<li style="color:var(--text-muted);font-size:12px;padding:8px 0">${LANG.history_no_details || 'Aucun détail disponible (suppression ancienne)'}</li>`;
+  }
+
+  document.getElementById('history-detail-modal').style.display = 'flex';
+}
+
+function _addHistoryRow(ul, path, detail, color, icon, href) {
+  const li = document.createElement('li');
+  li.style.cssText = 'padding:8px 0;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:flex-start';
+  const pathHtml = `<div style="font-family:monospace;font-size:11px;color:${color};word-break:break-all">
+    ${esc(path)}${href ? '<span style="opacity:0.45;font-size:10px;margin-left:4px">↗</span>' : ''}
+  </div>`;
+  const inner = `
+    <span style="flex-shrink:0;font-size:14px;margin-top:1px">${icon}</span>
+    <div style="min-width:0;flex:1">
+      ${pathHtml}
+      <div style="font-size:11px;color:var(--text-muted);margin-top:2px">${esc(detail)}</div>
+    </div>`;
+  if (href) {
+    const a = document.createElement('a');
+    a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.style.cssText = 'display:flex;gap:10px;align-items:flex-start;flex:1;text-decoration:none;color:inherit;cursor:pointer;border-radius:4px;transition:background 0.15s';
+    a.innerHTML = inner;
+    a.addEventListener('mouseover', () => { a.style.background = 'rgba(255,255,255,0.05)'; });
+    a.addEventListener('mouseout',  () => { a.style.background = ''; });
+    li.appendChild(a);
+  } else {
+    li.innerHTML = inner;
+  }
+  ul.appendChild(li);
+}
+
+// ── Modal scanner les restes ──────────────────────────────────────────────────
+let _remainsData = [];
+
+async function openRemainsModal() {
+  const modal = document.getElementById('remains-modal');
+  document.getElementById('rm-scanning').style.display = 'block';
+  document.getElementById('rm-results').style.display  = 'none';
+  modal.style.display = 'flex';
+
+  try {
+    const res  = await fetch('/api/cleanup/rescan', { method: 'POST' });
+    const data = await res.json();
+    _remainsData = data.items || [];
+    renderRemainsResults(data);
+  } catch (e) {
+    document.getElementById('rm-scanning').innerHTML =
+      `<div style="color:var(--danger);font-size:13px">${LANG.history_scan_error || '✗ Erreur lors du scan'}</div>`;
+  }
+}
+
+function renderRemainsResults(data) {
+  document.getElementById('rm-scanning').style.display = 'none';
+  document.getElementById('rm-results').style.display  = 'block';
+
+  const summary = document.getElementById('rm-summary');
+  if (data.found === 0) {
+    summary.innerHTML = `<span style="color:var(--success)">${LANG.history_no_remains || '✓ Aucun reste détecté — tout est propre'}</span>`;
+    document.getElementById('rm-purge-btn').style.display = 'none';
+  } else {
+    summary.innerHTML = `<span style="color:var(--warning)">⚠ ${data.found} ${LANG.history_items_found || 'item(s) avec des restes détectés'}</span>`;
+    document.getElementById('rm-purge-btn').style.display = 'inline-flex';
+  }
+
+  const list = document.getElementById('rm-list');
+  list.innerHTML = '';
+  (data.items || []).forEach(item => {
+    const card = document.createElement('div');
+    card.id = 'rm-card-' + item.id;
+    card.style.cssText = 'background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px';
+    const type = item.item_type === 'Movie' ? '🎬' : '📺';
+    const label = item.series_title ? `${item.series_title} — ${item.item_title}` : item.item_title;
+    const date = new Date(item.deleted_at).toLocaleDateString();
+    let copiesList = (item.copies || []).map(c =>
+      `<div style="font-family:monospace;font-size:11px;color:var(--text-muted);padding-left:12px">
+         • ${esc(c.path)} — ${c.size_human} · ${c.file_count} fichier${c.file_count>1?'s':''}
+       </div>`
+    ).join('');
+    card.innerHTML = `
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+        <div style="flex:1;min-width:0">
+          <div style="font-size:13px;font-weight:600;margin-bottom:4px">${type} ${esc(label)}</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-bottom:6px">
+            ${LANG.history_suppressed_on || 'Supprimé le'} ${date} · hash ${esc(item.source_hash)}… · ${item.total_copies} ${LANG.history_remains_deleted || 'copie(s)'} · ${item.total_size}
+          </div>
+          ${copiesList}
+        </div>
+        <button class="btn btn-danger btn-sm" onclick="deleteRemains('${item.id}')"
+                id="rm-btn-${item.id}" style="flex-shrink:0;font-size:12px">
+          🗑️ ${LANG.history_delete_btn || 'Supprimer'}
+        </button>
+      </div>`;
+    list.appendChild(card);
+  });
+}
+
+async function deleteRemains(entryId) {
+  const btn = document.getElementById('rm-btn-' + entryId);
+  if (btn) { btn.disabled = true; btn.textContent = '⏳…'; }
+
+  const fd = new FormData();
+  fd.append('entry_id', entryId);
+  try {
+    const res  = await fetch('/api/cleanup/delete-remains', { method: 'POST', body: fd });
+    const data = await res.json();
+    const card = document.getElementById('rm-card-' + entryId);
+    if (data.copies_deleted > 0) {
+      if (card) {
+        card.innerHTML = `<div style="color:var(--success);font-size:13px">
+          ✓ ${data.copies_deleted} ${LANG.history_remains_deleted || 'copie(s) supprimée(s)'} — ${data.size_human} ${LANG.history_remains_freed || 'libérés'}</div>`;
+      }
+      showToast(`✓ ${data.copies_deleted} ${LANG.history_remains_deleted || 'copie(s) supprimée(s)'} — ${data.size_human} ${LANG.history_remains_freed || 'libérés'}`, 'success');
+    } else {
+      if (card) {
+        card.innerHTML = `<div style="color:var(--text-muted);font-size:13px">${LANG.history_no_remains_card || 'Aucun reste trouvé'}</div>`;
+      }
+    }
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = '🗑️ ' + (LANG.history_delete_btn || 'Supprimer'); }
+    showToast('✗ ' + (LANG.history_delete_error || 'Erreur lors de la suppression'), 'danger');
+  }
+}
+
+async function purgeAll() {
+  const btn = document.getElementById('rm-purge-btn');
+  btn.disabled = true; btn.textContent = LANG.history_purging || '⏳ Suppression…';
+  try {
+    const res  = await fetch('/api/cleanup/purge-all', { method: 'POST' });
+    const data = await res.json();
+    document.getElementById('rm-list').innerHTML =
+      `<div style="color:var(--success);font-size:13px;padding:16px 0">
+         ✓ ${data.copies_deleted} ${LANG.history_remains_deleted || 'copie(s) supprimée(s)'} — ${data.size_human} ${LANG.history_remains_freed || 'libérés'}
+       </div>`;
+    document.getElementById('rm-summary').innerHTML =
+      `<span style="color:var(--success)">✓ ${LANG.history_cleaned || 'Nettoyage terminé'}</span>`;
+    btn.style.display = 'none';
+    showToast(`✓ ${data.copies_deleted} ${LANG.history_remains_deleted || 'copie(s) supprimée(s)'} — ${data.size_human} ${LANG.history_remains_freed || 'libérés'}`, 'success');
+  } catch (e) {
+    btn.disabled = false; btn.textContent = LANG.history_purge_all || '🗑️ Tout supprimer';
+    showToast('✗ ' + (LANG.history_delete_error || 'Erreur lors du nettoyage'), 'danger');
+  }
+}
+</script>
+{% endblock %}

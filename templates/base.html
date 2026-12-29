@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="{{ t('nav.dashboard') | lower }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Purgearr{% block title %}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <h1>⚡ Purgearr</h1>
+    <small>{{ t('sidebar.subtitle') }}</small>
+  </div>
+
+  <nav>
+    <a href="/"            class="{% if active == 'dashboard'   %}active{% endif %}">📊 {{ t('nav.dashboard') }}</a>
+    <a href="/watched"     class="{% if active == 'watched'     %}active{% endif %}">👁️ {{ t('nav.watched') }}</a>
+    <a href="/suggestions" class="{% if active == 'suggestions' %}active{% endif %}">🧹 {{ t('nav.suggestions') }}</a>
+    <a href="/catalogue"   class="{% if active == 'catalogue'   %}active{% endif %}">📚 {{ t('nav.catalogue') }}</a>
+    <a href="/history"     class="{% if active == 'history'     %}active{% endif %}">🗑️ {{ t('nav.history') }}</a>
+    <a href="/protected"   class="{% if active == 'protected'   %}active{% endif %}">🛡️ {{ t('nav.protected') }}</a>
+    <a href="/logs"        class="{% if active == 'logs'        %}active{% endif %}">📝 {{ t('nav.logs') }}</a>
+    <a href="/settings"    class="{% if active == 'settings'    %}active{% endif %}">⚙️ {{ t('nav.settings') }}</a>
+  </nav>
+
+  <div class="sidebar-status">
+    <h4>{{ t('sidebar.services') }}</h4>
+    <div class="status-dot"><span class="dot" id="dot-radarr"></span> <a id="svc-radarr" href="#" target="_blank" style="color:inherit;text-decoration:none;cursor:default">Radarr</a></div>
+    <div class="status-dot"><span class="dot" id="dot-sonarr"></span> <a id="svc-sonarr" href="#" target="_blank" style="color:inherit;text-decoration:none;cursor:default">Sonarr</a></div>
+    <div class="status-dot"><span class="dot" id="dot-trans"></span> <a id="svc-trans" href="#" target="_blank" style="color:inherit;text-decoration:none;cursor:default">Transmission</a></div>
+    <div class="status-dot"><span class="dot" id="dot-jelly"></span> <a id="svc-jelly" href="#" target="_blank" style="color:inherit;text-decoration:none;cursor:default">Jellyfin</a></div>
+    <button id="sidebar-scan-btn" onclick="sidebarScan()"
+            style="margin-top:12px;width:100%;padding:7px 0;border-radius:6px;border:1px solid var(--border);
+                   background:transparent;color:var(--text-muted);font-size:12px;cursor:pointer;transition:all 0.15s">
+      {{ t('sidebar.scan_import') }}
+    </button>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="topbar">
+    <h2>{% block page_title %}{% endblock %}</h2>
+    <div>{% block topbar_actions %}{% endblock %}</div>
+  </div>
+  <div class="content">
+    {% block content %}{% endblock %}
+  </div>
+</div>
+
+<!-- ── Toast ── -->
+<div id="toast" style="display:none;position:fixed;bottom:24px;right:24px;
+  padding:14px 20px;border-radius:10px;font-size:13px;font-weight:500;
+  background:var(--card);border:1px solid var(--border);
+  box-shadow:0 8px 32px rgba(0,0,0,0.5);z-index:2000;min-width:300px"></div>
+
+<!-- ── Modal confirmation suppression ── -->
+<div id="delete-confirm-modal" style="display:none;position:fixed;inset:0;
+  background:rgba(0,0,0,0.8);z-index:1100;align-items:center;justify-content:center">
+  <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;
+              padding:24px;width:660px;max-width:96vw;max-height:88vh;overflow-y:auto">
+
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+      <h3 style="font-size:16px">🗑️ {{ t('modal.confirm_title') }}</h3>
+      <button onclick="document.getElementById('delete-confirm-modal').style.display='none'"
+              class="btn btn-ghost btn-sm">✕</button>
+    </div>
+
+    <!-- État : scan en cours -->
+    <div id="dc-scanning" style="text-align:center;padding:36px 0">
+      <div style="font-size:36px;margin-bottom:14px">🔍</div>
+      <div style="color:var(--text-muted);font-size:13px">{{ t('modal.scanning') }}</div>
+      <div style="color:var(--text-muted);font-size:11px;margin-top:6px">{{ t('modal.scanning_sub') }}</div>
+    </div>
+
+    <!-- État : résultats -->
+    <div id="dc-results" style="display:none">
+      <div style="font-size:13px;color:var(--text-muted);margin-bottom:10px">
+        {{ t('common.content') }} : <strong style="color:var(--text)" id="dc-title"></strong>
+      </div>
+
+      <div id="dc-strategy" style="font-size:12px;padding:7px 12px;border-radius:6px;
+           background:var(--surface);margin-bottom:16px"></div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:16px">
+        <div style="background:var(--surface);border-radius:8px;padding:12px;text-align:center">
+          <div style="font-size:20px;font-weight:700;color:var(--accent)" id="dc-count">0</div>
+          <div style="font-size:11px;color:var(--text-muted)">{{ t('modal.copies_found') }}</div>
+        </div>
+        <div style="background:var(--surface);border-radius:8px;padding:12px;text-align:center">
+          <div style="font-size:20px;font-weight:700;color:var(--warning)" id="dc-total">—</div>
+          <div style="font-size:11px;color:var(--text-muted)">{{ t('modal.source_file') }}</div>
+        </div>
+        <div style="background:var(--surface);border-radius:8px;padding:12px;text-align:center">
+          <div style="font-size:20px;font-weight:700;color:var(--danger)" id="dc-files-total">—</div>
+          <div style="font-size:11px;color:var(--text-muted)">{{ t('modal.total_freed') }}</div>
+        </div>
+      </div>
+
+      <div style="background:var(--surface);border-radius:8px;padding:14px;
+                  margin-bottom:18px;max-height:220px;overflow-y:auto">
+        <div style="font-size:10px;color:var(--text-muted);font-weight:600;
+                    text-transform:uppercase;letter-spacing:0.6px;margin-bottom:10px">
+          {{ t('modal.to_delete') }}
+        </div>
+        <ul id="dc-list" style="list-style:none;padding:0"></ul>
+      </div>
+
+      <div id="dc-name-section" style="display:none;background:var(--surface);border-radius:8px;
+                  padding:14px;margin-bottom:18px;border:1px solid var(--warning)">
+        <div style="display:flex;align-items:center;justify-content:space-between;
+                    flex-wrap:wrap;gap:8px;margin-bottom:10px">
+          <div style="font-size:10px;color:var(--warning);font-weight:600;
+                      text-transform:uppercase;letter-spacing:0.6px">
+            ⚠ {{ t('modal.to_verify_title') }}
+          </div>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="_toggleAllNameMatches(true)">{{ t('modal.select_all') }}</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="_toggleAllNameMatches(false)">{{ t('modal.select_none') }}</button>
+          </div>
+        </div>
+        <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px">
+          <span id="dc-name-selected-count">0</span> {{ t('modal.selected_of') }}
+          <span id="dc-name-total-count">0</span> · <span id="dc-name-selected-size">0 Ko</span>
+        </div>
+        <ul id="dc-name-list" style="list-style:none;padding:0;max-height:220px;overflow-y:auto"></ul>
+      </div>
+
+      <div style="display:flex;gap:10px;justify-content:flex-end">
+        <button class="btn btn-ghost"
+                onclick="document.getElementById('delete-confirm-modal').style.display='none'">
+          {{ t('common.cancel') }}
+        </button>
+        <button class="btn btn-danger" onclick="confirmDelete()">
+          🗑️ {{ t('modal.confirm_btn') }}
+        </button>
+      </div>
+    </div>
+
+    <!-- État : suppression en cours -->
+    <div id="dc-processing" style="display:none;text-align:center;padding:36px 0">
+      <div style="font-size:36px;margin-bottom:14px">⏳</div>
+      <div style="color:var(--text-muted);font-size:13px">{{ t('modal.deleting') }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Modal rapport de nettoyage ── -->
+<div id="cleanup-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);
+  z-index:1200;align-items:center;justify-content:center">
+  <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;
+              padding:24px;width:580px;max-width:96vw;max-height:84vh;overflow-y:auto">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+      <h3 style="font-size:15px">🧹 {{ t('modal.cleanup_title') }}</h3>
+      <button onclick="document.getElementById('cleanup-modal').style.display='none'"
+              class="btn btn-ghost btn-sm">✕ {{ t('common.close') }}</button>
+    </div>
+    <div style="font-size:13px;color:var(--text-muted);margin-bottom:16px">
+      {{ t('common.content') }} : <strong style="color:var(--text)" id="cm-title"></strong>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-bottom:20px">
+      <div style="background:var(--surface);border-radius:8px;padding:12px;text-align:center">
+        <div style="font-size:22px;font-weight:700;color:var(--accent)" id="cm-found"></div>
+        <div style="font-size:11px;color:var(--text-muted)">{{ t('modal.copies_found') }}</div>
+      </div>
+      <div style="background:var(--surface);border-radius:8px;padding:12px;text-align:center">
+        <div style="font-size:22px;font-weight:700;color:var(--success)" id="cm-deleted"></div>
+        <div style="font-size:11px;color:var(--text-muted)">{{ t('modal.copies_deleted') }}</div>
+      </div>
+      <div style="background:var(--surface);border-radius:8px;padding:12px;text-align:center">
+        <div style="font-size:22px;font-weight:700;color:var(--info)" id="cm-files"></div>
+        <div style="font-size:11px;color:var(--text-muted)">{{ t('modal.files_erased') }}</div>
+      </div>
+      <div style="background:var(--surface);border-radius:8px;padding:12px;text-align:center">
+        <div style="font-size:22px;font-weight:700;color:var(--warning)" id="cm-size"></div>
+        <div style="font-size:11px;color:var(--text-muted)">{{ t('modal.space_freed') }}</div>
+      </div>
+    </div>
+    <ul id="cm-list" style="list-style:none;padding:0"></ul>
+  </div>
+</div>
+
+<!-- ── Strings JS traduits ── -->
+<script>
+const LANG = {{ lang_js() | tojson }};
+</script>
+
+<script>
+// ── Services ping + liens sidebar ─────────────────────────────────────────────
+fetch('/api/status').then(r => r.json()).then(s => {
+  document.getElementById('dot-radarr').className = 'dot ' + (s.radarr       ? 'ok' : 'ko');
+  document.getElementById('dot-sonarr').className = 'dot ' + (s.sonarr       ? 'ok' : 'ko');
+  document.getElementById('dot-trans').className  = 'dot ' + (s.transmission ? 'ok' : 'ko');
+  document.getElementById('dot-jelly').className  = 'dot ' + (s.jellyfin     ? 'ok' : 'ko');
+}).catch(() => {});
+
+fetch('/api/config/service-links').then(r => r.json()).then(links => {
+  const map = { radarr: 'svc-radarr', sonarr: 'svc-sonarr', transmission: 'svc-trans', jellyfin: 'svc-jelly' };
+  Object.entries(map).forEach(([key, id]) => {
+    const el = document.getElementById(id);
+    if (el && links[key]) {
+      el.href = links[key];
+      el.style.cursor = 'pointer';
+    }
+  });
+}).catch(() => {});
+
+function sidebarScan() {
+  const btn = document.getElementById('sidebar-scan-btn');
+  btn.disabled = true; btn.textContent = LANG.sidebar_scanning || '⏳ Scan…'; btn.style.color = 'var(--warning)';
+  fetch('/api/scan/import', { method: 'POST' })
+    .then(r => r.json())
+    .then(d => {
+      btn.textContent = `✓ ${d.movies}F · ${d.episodes}S ${LANG.imported || 'importés'}`;
+      btn.style.color = 'var(--success)';
+      setTimeout(() => { btn.disabled = false; btn.textContent = LANG.sidebar_idle || '🔄 Scan d\'import'; btn.style.color = 'var(--text-muted)'; }, 4000);
+    })
+    .catch(() => { btn.disabled = false; btn.textContent = LANG.sidebar_idle || '🔄 Scan d\'import'; btn.style.color = 'var(--text-muted)'; });
+}
+
+// ── Utils ─────────────────────────────────────────────────────────────────────
+function esc(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function showToast(msg, type) {
+  const c = {
+    success: ['rgba(16,185,129,0.15)', 'var(--success)',  'rgba(16,185,129,0.3)'],
+    warning: ['rgba(245,158,11,0.15)', 'var(--warning)',  'rgba(245,158,11,0.3)'],
+    danger:  ['rgba(239,68,68,0.15)',  'var(--danger)',   'rgba(239,68,68,0.3)'],
+    info:    ['rgba(59,130,246,0.15)', '#93c5fd',         'rgba(59,130,246,0.3)'],
+  };
+  const t = document.getElementById('toast');
+  const [bg, color, border] = c[type] || c.info;
+  t.style.background = bg; t.style.borderColor = border; t.style.color = color;
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => { t.style.display = 'none'; }, 5000);
+}
+
+// ── Flux suppression avec scan de confirmation ────────────────────────────────
+let _pendingDelete = null;
+
+async function deleteWithScan(id, type, title, seriesTitle, cardElemId) {
+  const modal = document.getElementById('delete-confirm-modal');
+  document.getElementById('dc-scanning').style.display   = 'block';
+  document.getElementById('dc-results').style.display    = 'none';
+  document.getElementById('dc-processing').style.display = 'none';
+  modal.style.display = 'flex';
+  _pendingDelete = { id, type, title, seriesTitle, cardElemId };
+
+  try {
+    const fd = new FormData();
+    fd.append('jellyfin_item_id', id);
+    fd.append('item_type', type);
+    fd.append('item_title', title);
+    fd.append('series_title', seriesTitle || '');
+    const res  = await fetch('/api/scan/copies', { method: 'POST', body: fd });
+    const scan = await res.json();
+    _pendingDelete.sourceHash = scan.source_hash || '';
+    _showScanResults(seriesTitle || title, scan);
+  } catch (e) {
+    modal.style.display = 'none';
+    showToast('✗ ' + (LANG.scan_error || 'Erreur lors du scan des copies'), 'danger');
+    _pendingDelete = null;
+  }
+}
+
+function _showScanResults(label, scan) {
+  document.getElementById('dc-scanning').style.display   = 'none';
+  document.getElementById('dc-results').style.display    = 'block';
+  document.getElementById('dc-processing').style.display = 'none';
+
+  document.getElementById('dc-title').textContent = label;
+
+  const strat = document.getElementById('dc-strategy');
+  let dbg = '';
+  if (scan._debug) {
+    const d = scan._debug;
+    const linksHtml = d.service_links && Object.keys(d.service_links).length
+      ? Object.entries(d.service_links).map(([k,v]) =>
+          `<div style="padding-left:12px">• ${k}: <span style="color:var(--success)">${String(v).substring(0,100)}</span></div>`
+        ).join('')
+      : `<div style="padding-left:12px;color:var(--warning)">⚠ ${LANG.diag_no_links || '⚠ Aucun lien service construit — vérifiez les URLs dans Paramètres'}</div>`;
+    const errHtml = (d.link_errors && Object.keys(d.link_errors).length)
+      ? `<div style="color:var(--danger)">${LANG.diag_link_errors || 'Erreurs liens :'}</div>` +
+        Object.entries(d.link_errors).map(([k,v]) =>
+          `<div style="padding-left:12px;color:var(--danger)">• ${k}: ${v}</div>`
+        ).join('')
+      : '';
+    dbg = `<details style="margin-top:8px;font-size:11px;color:var(--text-muted)">
+      <summary style="cursor:pointer">🔍 ${LANG.diag_title || 'Diagnostic'}</summary>
+      <div style="margin-top:6px;line-height:1.8;font-family:monospace">
+        <div>${LANG.diag_jf_path || 'Path Jellyfin :'} <span style="color:var(--text-muted);font-size:10px">${d.jellyfin_path}</span></div>
+        <div>${LANG.diag_resolved || 'Path résolu :'} <span style="color:${d.file_exists?'var(--success)':'var(--danger)'}">${d.resolved_path}</span>${d.file_exists?' <b style="color:var(--success)">✓</b>':' <b style="color:var(--danger)">' + (LANG.diag_not_found || '✗ introuvable') + '</b>'}</div>
+        <div>${LANG.diag_hash || 'Hash calculé :'} <b>${d.hash_computed ? '✓ ' + d.hash_prefix + '…' : '✗ non'}</b></div>
+        <div>${LANG.diag_scan_paths || 'Chemins scannés :'}</div>
+        ${(d.scan_paths||[]).map(p=>`<div style="padding-left:12px">• ${p}</div>`).join('')}
+        ${d.jf_error ? `<div style="color:var(--danger)">${LANG.diag_jf_error || 'Erreur Jellyfin :'} ${d.jf_error}</div>` : ''}
+        ${d.transmission_comments && d.transmission_comments.length ? `
+          <div style="margin-top:4px">${LANG.diag_torrents || 'Commentaires torrents (brut) :'}</div>
+          ${d.transmission_comments.map(c => `<div style="padding-left:12px;word-break:break-all;color:var(--text)">• ${c}</div>`).join('')}
+        ` : ''}
+        <div style="margin-top:4px">${LANG.diag_links || 'Liens services :'}</div>
+        ${linksHtml}
+        ${errHtml}
+      </div>
+    </details>`;
+  }
+  if (scan.skipped || !scan.total_copies) {
+    strat.innerHTML = `<span style="color:var(--text-muted)">📁 ${LANG.no_copies || 'Aucune copie identique détectée dans les chemins additionnels'}</span>` + dbg;
+  } else if (scan.has_inode_match) {
+    strat.innerHTML = `<span style="color:var(--success)">🔗 ${LANG.hardlinks || 'Hardlinks détectés — même fichier (inode identique)'}</span>` + dbg;
+  } else {
+    strat.innerHTML = `<span style="color:var(--info)">🔍 ${LANG.hash_copies || 'Copies identiques — hash SHA-256 correspondant'}</span>` + dbg;
+  }
+
+  // "Total libéré" ne compte que les copies vérifiées (hash/inode) — les matches
+  // "nom" sont optionnels (case à cocher) et ne libèrent rien tant qu'ils ne sont
+  // pas explicitement sélectionnés (voir _updateNameSelectionSummary).
+  const verifiedCopies = (scan.copies || []).filter(c => c.match_method !== 'name');
+  const verifiedFreedBytes = (scan.source_size_bytes || 0)
+    + verifiedCopies.reduce((s, c) => s + (c.is_hardlink ? 0 : (c.size_bytes || 0)), 0);
+
+  document.getElementById('dc-count').textContent      = verifiedCopies.length || '0';
+  document.getElementById('dc-total').textContent      = scan.source_size_human || '—';
+  document.getElementById('dc-files-total').textContent = _formatBytes(verifiedFreedBytes);
+
+  const list = document.getElementById('dc-list');
+  list.innerHTML = '';
+  const lk = scan.service_links || {};
+  const isMovie = _pendingDelete && _pendingDelete.type === 'Movie';
+
+  if (isMovie) {
+    _addConfirmRow(list, 'Radarr', LANG.radarr_detail || 'Suppression du film + ajout à la liste d\'exclusion', 'var(--info)', '📡', lk.radarr || null);
+  } else {
+    _addConfirmRow(list, 'Sonarr', LANG.sonarr_detail || 'Suppression de l\'épisode/série + liste d\'exclusion', 'var(--info)', '📡', lk.sonarr || null);
+  }
+
+  const transTorrents = lk.transmission_torrents || [];
+  if (transTorrents.length === 0) {
+    _addConfirmRow(list, 'Transmission', LANG.trans_detail || 'Arrêt du seeding + suppression du torrent', 'var(--info)', '⬇', null);
+  } else {
+    transTorrents.forEach(t => {
+      const label  = t.tracker_name ? `Transmission — ${t.tracker_name}` : `Transmission — ${t.name}`;
+      const how = t.match_method === 'source' ? 'seed ce fichier' : t.match_method === 'inode' ? 'seed un hardlink' : t.match_method === 'hash' ? 'seed une copie identique' : '';
+      const detail = (t.tracker_name ? `${t.name} · ` : '') + (LANG.trans_detail || 'Arrêt du seeding + suppression du torrent') + (how ? ` · ${how}` : '');
+      _addConfirmRow(list, label, detail, 'var(--info)', '⬇', t.tracker_url || null);
+    });
+  }
+
+  _addConfirmRow(list, 'Jellyfin', LANG.jelly_detail || 'Refresh bibliothèque', 'var(--info)', '🎬', lk.jellyfin || null);
+
+  // Copies vérifiées (hash/inode) — supprimées automatiquement, pas de case à cocher.
+  (scan.copies || []).filter(c => c.match_method !== 'name').forEach(c => {
+    const badge = c.match_method === 'inode' ? '🔗 hardlink (0 octet libéré)'
+                : c.match_method === 'symlink' ? '↪ lien cross-seed (0 octet libéré)' : '🔍 copie identique';
+    const color = c.match_method === 'hash' ? 'var(--info)' : 'var(--success)';
+    const fLabel = c.file_count > 1 ? (LANG.file_plural || 'fichiers') : (LANG.file_singular || 'fichier');
+    _addConfirmRow(list, c.path, `${c.size_human} · ${c.file_count} ${fLabel} · ${badge}`, color, '🗑️');
+  });
+
+  // Copies "nom" — non vérifiées par contenu, sélection manuelle obligatoire.
+  const nameSection = document.getElementById('dc-name-section');
+  const nameList    = document.getElementById('dc-name-list');
+  nameList.innerHTML = '';
+  const nameMatches = (scan.copies || []).filter(c => c.match_method === 'name');
+  _pendingDelete.nameMatches = nameMatches;
+
+  if (nameMatches.length === 0) {
+    nameSection.style.display = 'none';
+  } else {
+    nameSection.style.display = 'block';
+    nameMatches.forEach((c, idx) => {
+      const fLabel = c.file_count > 1 ? (LANG.file_plural || 'fichiers') : (LANG.file_singular || 'fichier');
+      const li = document.createElement('li');
+      li.style.cssText = 'padding:8px 0;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:flex-start';
+      li.innerHTML = `
+        <input type="checkbox" data-name-idx="${idx}" onchange="_updateNameSelectionSummary()"
+               style="margin-top:3px;flex-shrink:0;cursor:pointer">
+        <div style="min-width:0;flex:1">
+          <div style="font-family:monospace;font-size:11px;color:var(--warning);word-break:break-all">${esc(c.path)}</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:2px">${c.size_human} · ${c.file_count} ${fLabel}</div>
+        </div>`;
+      nameList.appendChild(li);
+    });
+    _updateNameSelectionSummary();
+  }
+}
+
+function _toggleAllNameMatches(checked) {
+  document.querySelectorAll('#dc-name-list input[type=checkbox]').forEach(cb => { cb.checked = checked; });
+  _updateNameSelectionSummary();
+}
+
+function _updateNameSelectionSummary() {
+  const matches = (_pendingDelete && _pendingDelete.nameMatches) || [];
+  const boxes = document.querySelectorAll('#dc-name-list input[type=checkbox]');
+  let selectedCount = 0, selectedBytes = 0;
+  boxes.forEach(cb => {
+    if (cb.checked) {
+      selectedCount++;
+      const m = matches[parseInt(cb.dataset.nameIdx, 10)];
+      if (m) selectedBytes += m.size_bytes || 0;
+    }
+  });
+  document.getElementById('dc-name-selected-count').textContent = selectedCount;
+  document.getElementById('dc-name-total-count').textContent    = matches.length;
+  document.getElementById('dc-name-selected-size').textContent  = _formatBytes(selectedBytes);
+}
+
+function _formatBytes(bytes) {
+  if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(2) + ' Go';
+  if (bytes >= 1048576)    return (bytes / 1048576).toFixed(1) + ' Mo';
+  return (bytes / 1024).toFixed(1) + ' Ko';
+}
+
+function _addConfirmRow(ul, path, detail, color, icon, href) {
+  const li = document.createElement('li');
+  li.style.cssText = 'padding:8px 0;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:flex-start';
+  const pathHtml = `<div style="font-family:monospace;font-size:11px;color:${color};word-break:break-all">
+    ${esc(path)}${href ? '<span style="opacity:0.45;font-size:10px;margin-left:4px">↗</span>' : ''}
+  </div>`;
+  const inner = `
+    <span style="flex-shrink:0;font-size:14px;margin-top:1px">${icon}</span>
+    <div style="min-width:0;flex:1">
+      ${pathHtml}
+      <div style="font-size:11px;color:var(--text-muted);margin-top:2px">${detail}</div>
+    </div>`;
+  if (href) {
+    const a = document.createElement('a');
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.style.cssText = 'display:flex;gap:10px;align-items:flex-start;flex:1;text-decoration:none;color:inherit;cursor:pointer;border-radius:4px;transition:background 0.15s';
+    a.innerHTML = inner;
+    a.addEventListener('mouseover', () => { a.style.background = 'rgba(255,255,255,0.05)'; });
+    a.addEventListener('mouseout',  () => { a.style.background = ''; });
+    li.appendChild(a);
+  } else {
+    li.innerHTML = inner;
+  }
+  ul.appendChild(li);
+}
+
+async function confirmDelete() {
+  if (!_pendingDelete) return;
+  const { id, type, title, seriesTitle, cardElemId, sourceHash } = _pendingDelete;
+
+  document.getElementById('dc-scanning').style.display   = 'none';
+  document.getElementById('dc-results').style.display    = 'none';
+  document.getElementById('dc-processing').style.display = 'block';
+
+  const nameMatches = _pendingDelete.nameMatches || [];
+  const selectedPaths = [];
+  document.querySelectorAll('#dc-name-list input[type=checkbox]').forEach(cb => {
+    if (cb.checked) {
+      const m = nameMatches[parseInt(cb.dataset.nameIdx, 10)];
+      if (m) selectedPaths.push(m.path);
+    }
+  });
+
+  const fd = new FormData();
+  fd.append('jellyfin_item_id', id);
+  fd.append('item_type', type);
+  fd.append('item_title', title);
+  fd.append('series_title', seriesTitle || '');
+  fd.append('source_hash', sourceHash || '');
+  fd.append('selected_name_paths', JSON.stringify(selectedPaths));
+
+  try {
+    const res  = await fetch('/api/delete/manual', { method: 'POST', body: fd });
+    const data = await res.json();
+    const label = seriesTitle || title;
+
+    document.getElementById('delete-confirm-modal').style.display = 'none';
+    _pendingDelete = null;
+
+    if (data.blocked_by_favorite) {
+      showToast(`⭐ "${label}" ${LANG.favorite_protected || 'est en favori — protégé'}`, 'warning');
+    } else if (data.success) {
+      showToast(`✓ "${label}" ${LANG.deleted_ok || 'supprimé'}`, 'success');
+      if (cardElemId) {
+        const card = document.getElementById(cardElemId);
+        if (card) {
+          card.style.transition = 'opacity 0.4s, transform 0.4s';
+          card.style.opacity = '0'; card.style.transform = 'scale(0.9)';
+          setTimeout(() => card.remove(), 400);
+        }
+      }
+      if (data.cleanup && !data.cleanup.skipped && data.cleanup.copies_found > 0) {
+        setTimeout(() => showCleanupReport(label, data.cleanup), 500);
+      }
+    } else {
+      showToast(`✗ ${(data.errors || []).join(', ')}`, 'danger');
+    }
+  } catch {
+    document.getElementById('delete-confirm-modal').style.display = 'none';
+    _pendingDelete = null;
+    showToast('✗ ' + (LANG.network_error || 'Erreur réseau'), 'danger');
+  }
+}
+
+function showCleanupReport(label, c) {
+  if (!c || c.copies_found === 0) return;
+  document.getElementById('cm-title').textContent   = label;
+  document.getElementById('cm-found').textContent   = c.copies_found;
+  document.getElementById('cm-deleted').textContent = c.copies_deleted;
+  document.getElementById('cm-files').textContent   = c.total_files;
+  document.getElementById('cm-size').textContent    = c.size_human;
+  const list = document.getElementById('cm-list');
+  list.innerHTML = '';
+  (c.details || []).forEach(d => {
+    const badge = d.match_method === 'symlink' ? '↪' : d.is_hardlink ? '🔗' : d.match_method === 'hash' ? '🔍' : '📝';
+    const fLabel = d.files > 1 ? (LANG.file_plural || 'fichiers') : (LANG.file_singular || 'fichier');
+    const li = document.createElement('li');
+    li.style.cssText = 'font-size:11px;padding:6px 0;border-bottom:1px solid var(--border);display:flex;gap:8px;align-items:flex-start;word-break:break-all';
+    li.innerHTML = `
+      <span style="color:${d.success ? 'var(--success)' : 'var(--danger)'};flex-shrink:0">${d.success ? '✓' : '✗'}</span>
+      <div>
+        <span style="font-family:monospace;color:${d.success ? 'var(--text)' : 'var(--danger)'}">${esc(d.path)}</span>
+        <span style="color:var(--text-muted);margin-left:6px">${d.size} · ${d.files} ${fLabel} ${badge}</span>
+        ${d.error ? `<div style="color:var(--danger);margin-top:2px">${esc(d.error)}</div>` : ''}
+      </div>`;
+    list.appendChild(li);
+  });
+  document.getElementById('cleanup-modal').style.display = 'flex';
+}
+</script>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,62 @@
+# Données persistantes — NE JAMAIS COMMIT
+data/
+config.yaml
+
+# Fichier de contexte Claude — usage interne uniquement
+CLAUDE.md
+
+# Python
+__init__.py
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# Bases de données
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Private machine data must stay local
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+*.dmp
+*.local.*
+*credentials*.json
+*token*.json
+owner.json
+appdata_org.local.txt
+catalogue_base_url.local.txt
+
+# Reproducible generated files stay local
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*client_secret*.json
+cookies*.json
+*.session

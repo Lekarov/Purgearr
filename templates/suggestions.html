@@ -1,0 +1,314 @@
+{% extends "base.html" %}
+{% set active = "suggestions" %}
+
+{% block title %} — {{ t('suggestions.title') }}{% endblock %}
+{% block page_title %}{{ t('suggestions.title') }}{% endblock %}
+
+{% block content %}
+
+<!-- Jamais regardés -->
+<div class="section" style="margin-bottom:28px">
+  <div class="section-header">
+    <h3>🚫 {{ t('suggestions.never_title') }}</h3>
+    <span class="text-muted text-sm">{{ never_watched | length }} {{ t('suggestions.contents') }}</span>
+  </div>
+
+  {% if never_watched %}
+  <div class="poster-grid" style="padding:20px">
+    {% for item in never_watched %}
+    <div class="poster-card" id="scard-{{ item.id }}">
+
+      <div class="poster-img-wrap">
+        <img src="{{ item.image_url }}" alt="{{ item.title }}" class="poster-img"
+             onerror="this.src='';this.closest('.poster-img-wrap').classList.add('no-img')" loading="lazy">
+
+        {% if item.seed.found and item.seed.size_gb > 0 %}
+        <div style="position:absolute;top:6px;left:6px;
+                    background:rgba(220,38,38,0.85);border-radius:6px;
+                    padding:2px 8px;font-size:11px;font-weight:700;color:#fff">
+          {{ item.seed.size_gb }} Go
+        </div>
+        {% endif %}
+
+        {% if item.age %}
+        <div style="position:absolute;bottom:6px;right:6px;
+                    background:rgba(0,0,0,0.75);border-radius:6px;
+                    padding:2px 7px;font-size:11px;font-weight:700;color:var(--accent)">
+          {{ item.age }}
+        </div>
+        {% endif %}
+
+        <!-- Badge seeding -->
+        {% if item.seed.found %}
+          {% if item.seed.rate_up > 0 or item.seed.peers_up > 0 %}
+          <div class="seed-badge seed-active" title="{{ t('suggestions.seed_active_title') }} — {{ item.seed.peers_up }} pair(s) — {{ item.seed.uploaded_gb }} {{ t('suggestions.uploaded_gb') }}">
+            🔥 R:{{ item.seed.ratio }}
+          </div>
+          {% elif item.seed.ratio > 0 %}
+          <div class="seed-badge seed-done" title="{{ t('suggestions.seed_done_title') }} {{ item.seed.ratio }} — {{ item.seed.uploaded_gb }} {{ t('suggestions.uploaded_gb') }}">
+            💤 R:{{ item.seed.ratio }}
+          </div>
+          {% else %}
+          <div class="seed-badge seed-dead" title="{{ t('suggestions.seed_dead_title') }}">
+            💀 R:0
+          </div>
+          {% endif %}
+        {% else %}
+        <div class="seed-badge seed-unknown" title="{{ t('suggestions.seed_unknown_title') }}">?</div>
+        {% endif %}
+
+        <div class="poster-progress">
+          <div class="poster-progress-bar" style="width:0%;background:var(--text-muted)"></div>
+        </div>
+      </div>
+
+      <div class="poster-info">
+        <div class="poster-title" title="{{ item.title }}">{{ item.title }}</div>
+        <div class="poster-pct text-muted text-sm" style="display:flex;align-items:center;gap:5px;margin-top:2px">
+          <span class="badge {% if item.type == 'Movie' %}badge-movie{% else %}badge-episode{% endif %}"
+                style="font-size:9px;padding:1px 5px;line-height:1.4">
+            {% if item.type == "Movie" %}{{ t('common.movie') }}{% else %}{{ t('common.serie') }}{% endif %}
+          </span>
+          {{ t('suggestions.added_label') }} {{ item.date_added or '—' }}
+        </div>
+        <div class="text-sm" style="color:var(--danger);margin-top:2px">
+          👁️ 0 / {{ item.total_users }} {{ t('suggestions.users_label') }}
+        </div>
+      </div>
+
+      <div class="poster-overlay">
+        <div style="text-align:center;padding:12px">
+          <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">
+            {{ t('suggestions.never_watched') }} · {{ t('suggestions.added_label') }} {{ item.date_added or '—' }}
+          </div>
+          {% if item.seed.found %}
+          <div style="font-size:11px;margin-bottom:8px;
+            {% if item.seed.rate_up > 0 or item.seed.peers_up > 0 %}color:var(--success)
+            {% elif item.seed.ratio > 0 %}color:var(--warning)
+            {% else %}color:var(--danger){% endif %}">
+            {{ t('suggestions.ratio_label') }} {{ item.seed.ratio }} · {{ item.seed.uploaded_gb }} {{ t('suggestions.uploaded_gb') }}
+          </div>
+          {% endif %}
+          <button class="btn btn-danger btn-sm delete-btn"
+            data-id="{{ item.id }}"
+            data-type="{{ item.type }}"
+            data-title="{{ item.title | e }}">
+            🗑️ {{ t('suggestions.delete_btn') }}
+          </button>
+        </div>
+      </div>
+
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty">{{ t('suggestions.all_watched') }}</div>
+  {% endif %}
+</div>
+
+<!-- Torrents morts (ratio 0, ne seedent pas) -->
+{% if dead_seed %}
+<div class="section" style="margin-bottom:28px">
+  <div class="section-header">
+    <h3>{{ t('suggestions.dead_title') }}</h3>
+    <span class="text-muted text-sm">{{ dead_seed | length }} {{ t('suggestions.contents') }} — {{ t('suggestions.dead_subtitle') }}</span>
+  </div>
+
+  <div class="poster-grid" style="padding:20px">
+    {% for item in dead_seed %}
+    <div class="poster-card" id="scard-{{ item.id }}">
+
+      <div class="poster-img-wrap">
+        <img src="{{ item.image_url }}" alt="{{ item.title }}" class="poster-img"
+             onerror="this.src='';this.closest('.poster-img-wrap').classList.add('no-img')" loading="lazy">
+
+        {% if item.age %}
+        <div style="position:absolute;bottom:6px;right:6px;
+                    background:rgba(0,0,0,0.75);border-radius:6px;
+                    padding:2px 7px;font-size:11px;font-weight:700;color:var(--accent)">
+          {{ item.age }}
+        </div>
+        {% endif %}
+
+        <div class="seed-badge seed-dead" title="{{ t('suggestions.seed_dead_title') }}">
+          💀 R:0
+        </div>
+
+        {% if item.seed.size_gb > 0 %}
+        <div style="position:absolute;top:6px;left:6px;
+                    background:rgba(220,38,38,0.85);border-radius:6px;
+                    padding:2px 8px;font-size:11px;font-weight:700;color:#fff">
+          {{ item.seed.size_gb }} Go
+        </div>
+        {% endif %}
+
+        <div class="poster-progress">
+          <div class="poster-progress-bar"
+               style="width:{{ ((item.watch_count / item.total_users) * 100) | int if item.total_users > 0 else 0 }}%;
+                      background:{% if item.watch_count == 0 %}var(--text-muted){% else %}var(--warning){% endif %}">
+          </div>
+        </div>
+      </div>
+
+      <div class="poster-info">
+        <div class="poster-title" title="{{ item.title }}">{{ item.title }}</div>
+        <div class="poster-pct text-muted text-sm" style="display:flex;align-items:center;gap:5px;margin-top:2px">
+          <span class="badge {% if item.type == 'Movie' %}badge-movie{% else %}badge-episode{% endif %}"
+                style="font-size:9px;padding:1px 5px;line-height:1.4">
+            {% if item.type == "Movie" %}{{ t('common.movie') }}{% else %}{{ t('common.serie') }}{% endif %}
+          </span>
+          {{ t('suggestions.added_label') }} {{ item.date_added or '—' }}
+        </div>
+        <div class="text-sm" style="margin-top:2px;
+          {% if item.watch_count == 0 %}color:var(--danger){% else %}color:var(--warning){% endif %}">
+          👁️ {{ item.watch_count }} / {{ item.total_users }} {{ t('suggestions.users_label') }}
+        </div>
+      </div>
+
+      <div class="poster-overlay">
+        <div style="text-align:center;padding:12px">
+          <div style="font-size:28px;margin-bottom:4px">💀</div>
+          {% if item.seed.size_gb > 0 %}
+          <div style="font-size:15px;font-weight:700;color:var(--danger);margin-bottom:4px">
+            {{ item.seed.size_gb }} Go
+          </div>
+          {% endif %}
+          <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px">
+            {{ t('suggestions.dead_ratio_zero') }}
+            {% if item.watch_count == 0 %}
+              · {{ t('suggestions.never_watched') }}
+            {% else %}
+              · {{ t('suggestions.watched_by') }} {{ item.watch_count }}/{{ item.total_users }}
+            {% endif %}
+          </div>
+          <button class="btn btn-danger btn-sm delete-btn"
+            data-id="{{ item.id }}"
+            data-type="{{ item.type }}"
+            data-title="{{ item.title | e }}">
+            🗑️ {{ t('suggestions.delete_btn') }}
+          </button>
+        </div>
+      </div>
+
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- Vus partiellement -->
+{% if partial_watched %}
+<div class="section">
+  <div class="section-header">
+    <h3>👥 {{ t('suggestions.partial_title') }}</h3>
+    <span class="text-muted text-sm">{{ partial_watched | length }} {{ t('suggestions.contents') }}</span>
+  </div>
+
+  <div class="poster-grid" style="padding:20px">
+    {% for item in partial_watched %}
+    <div class="poster-card" id="scard-{{ item.id }}">
+
+      <div class="poster-img-wrap">
+        <img src="{{ item.image_url }}" alt="{{ item.title }}" class="poster-img"
+             onerror="this.src='';this.closest('.poster-img-wrap').classList.add('no-img')" loading="lazy">
+
+        {% if item.seed.found and item.seed.size_gb > 0 %}
+        <div style="position:absolute;top:6px;left:6px;
+                    background:rgba(220,38,38,0.85);border-radius:6px;
+                    padding:2px 8px;font-size:11px;font-weight:700;color:#fff">
+          {{ item.seed.size_gb }} Go
+        </div>
+        {% endif %}
+
+        {% if item.age %}
+        <div style="position:absolute;bottom:6px;right:6px;
+                    background:rgba(0,0,0,0.75);border-radius:6px;
+                    padding:2px 7px;font-size:11px;font-weight:700;color:var(--accent)">
+          {{ item.age }}
+        </div>
+        {% endif %}
+
+        <!-- Badge seeding -->
+        {% if item.seed.found %}
+          {% if item.seed.rate_up > 0 or item.seed.peers_up > 0 %}
+          <div class="seed-badge seed-active" title="{{ t('suggestions.seed_active_title') }} — {{ item.seed.peers_up }} pair(s) — {{ item.seed.uploaded_gb }} {{ t('suggestions.uploaded_gb') }}">
+            🔥 R:{{ item.seed.ratio }}
+          </div>
+          {% elif item.seed.ratio > 0 %}
+          <div class="seed-badge seed-done" title="{{ t('suggestions.seed_done_title') }} {{ item.seed.ratio }} — {{ item.seed.uploaded_gb }} {{ t('suggestions.uploaded_gb') }}">
+            💤 R:{{ item.seed.ratio }}
+          </div>
+          {% else %}
+          <div class="seed-badge seed-dead" title="{{ t('suggestions.seed_dead_title') }}">
+            💀 R:0
+          </div>
+          {% endif %}
+        {% else %}
+        <div class="seed-badge seed-unknown" title="{{ t('suggestions.seed_unknown_title') }}">?</div>
+        {% endif %}
+
+        <!-- Barre partielle -->
+        <div class="poster-progress">
+          <div class="poster-progress-bar"
+               style="width:{{ ((item.watch_count / item.total_users) * 100) | int }}%;background:var(--warning)">
+          </div>
+        </div>
+      </div>
+
+      <div class="poster-info">
+        <div class="poster-title" title="{{ item.title }}">{{ item.title }}</div>
+        <div class="poster-pct text-muted text-sm" style="display:flex;align-items:center;gap:5px;margin-top:2px">
+          <span class="badge {% if item.type == 'Movie' %}badge-movie{% else %}badge-episode{% endif %}"
+                style="font-size:9px;padding:1px 5px;line-height:1.4">
+            {% if item.type == "Movie" %}{{ t('common.movie') }}{% else %}{{ t('common.serie') }}{% endif %}
+          </span>
+          {{ t('suggestions.added_label') }} {{ item.date_added or '—' }}
+        </div>
+        <div class="text-sm" style="color:var(--warning);margin-top:2px">
+          👁️ {{ item.watch_count }} / {{ item.total_users }} {{ t('suggestions.users_label') }}
+        </div>
+      </div>
+
+      <div class="poster-overlay">
+        <div style="text-align:center;padding:12px">
+          <div style="font-size:12px;color:var(--warning);margin-bottom:4px">
+            {{ t('suggestions.watched_by') }} {{ item.watch_count }}/{{ item.total_users }} {{ t('suggestions.users_short') }}
+          </div>
+          {% if item.seed.found %}
+          <div style="font-size:11px;margin-bottom:6px;
+            {% if item.seed.rate_up > 0 or item.seed.peers_up > 0 %}color:var(--success)
+            {% elif item.seed.ratio > 0 %}color:var(--warning)
+            {% else %}color:var(--danger){% endif %}">
+            {{ t('suggestions.ratio_label') }} {{ item.seed.ratio }} · {{ item.seed.uploaded_gb }} {{ t('suggestions.uploaded_gb') }}
+          </div>
+          {% endif %}
+          <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px">
+            {{ t('suggestions.added_label') }} {{ item.date_added or '—' }}
+          </div>
+          <button class="btn btn-danger btn-sm delete-btn"
+            data-id="{{ item.id }}"
+            data-type="{{ item.type }}"
+            data-title="{{ item.title | e }}">
+            🗑️ {{ t('suggestions.delete_anyway') }}
+          </button>
+        </div>
+      </div>
+
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('.delete-btn').forEach(btn => {
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    deleteWithScan(btn.dataset.id, btn.dataset.type, btn.dataset.title, '', 'scard-' + btn.dataset.id);
+  });
+});
+</script>
+{% endblock %}
